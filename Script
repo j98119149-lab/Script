@@ -1,0 +1,226 @@
+--------------------------------------------
+-- XTX HUD - COMPLETO + MOVIBLE TODO
+--------------------------------------------
+
+local player = game.Players.LocalPlayer
+local char = player.Character or player.CharacterAdded:Wait()
+local humanoid = char:WaitForChild("Humanoid")
+
+local gui = player:WaitForChild("PlayerGui")
+local UserInputService = game:GetService("UserInputService")
+
+-------------------------------------------------
+-- FUNCIÓN DRAG GENERAL (PARA HUD Y PARA ICONO)
+-------------------------------------------------
+local function MakeDraggable(obj)
+    local dragging = false
+    local dragStart
+    local startPos
+
+    obj.InputBegan:Connect(function(input)
+        if input.UserInputType == Enum.UserInputType.MouseButton1 then
+            dragging = true
+            dragStart = input.Position
+            startPos = obj.Position
+
+            input.Changed:Connect(function()
+                if input.UserInputState == Enum.UserInputState.End then
+                    dragging = false
+                end
+            end)
+        end
+    end)
+
+    UserInputService.InputChanged:Connect(function(input)
+        if dragging and input.UserInputType == Enum.UserInputType.MouseMovement then
+            local delta = input.Position - dragStart
+            obj.Position = UDim2.new(
+                startPos.X.Scale,
+                startPos.X.Offset + delta.X,
+                startPos.Y.Scale,
+                startPos.Y.Offset + delta.Y
+            )
+        end
+    end)
+end
+
+--------------------------------------------
+-- ICONO FLOTANTE "XTX HUD" + RAINBOW + DRAG
+--------------------------------------------
+local icon = Instance.new("ImageButton")
+icon.Parent = gui
+icon.Size = UDim2.new(0, 80, 0, 80)
+icon.Position = UDim2.new(0, 20, 0.5, -40)
+icon.BackgroundColor3 = Color3.fromRGB(0, 0, 0)
+icon.BackgroundTransparency = 0.2
+icon.BorderSizePixel = 0
+icon.AutoButtonColor = false
+icon.Name = "XTXHUDIcon"
+
+local corner = Instance.new("UICorner", icon)
+corner.CornerRadius = UDim.new(1, 0)
+
+local txt = Instance.new("TextLabel", icon)
+txt.Size = UDim2.new(1, 0, 1, 0)
+txt.BackgroundTransparency = 1
+txt.Text = "XTX HUD"
+txt.TextColor3 = Color3.new(1, 1, 1)
+txt.Font = Enum.Font.GothamBlack
+txt.TextScaled = true
+
+local uiStroke = Instance.new("UIStroke", icon)
+uiStroke.Thickness = 3
+
+-- Animación rainbow
+task.spawn(function()
+    local h = 0
+    while true do
+        h += 0.005
+        if h > 1 then h = 0 end
+        uiStroke.Color = Color3.fromHSV(h, 1, 1)
+        task.wait(0.02)
+    end
+end)
+
+-- Icono movible
+MakeDraggable(icon)
+
+--------------------------------------------
+-- HUD PRINCIPAL (MOVIBLE)
+--------------------------------------------
+local screen = Instance.new("Frame", gui)
+screen.Size = UDim2.new(0, 260, 0, 300)
+screen.Position = UDim2.new(0, 120, 0.5, -150)
+screen.BackgroundColor3 = Color3.fromRGB(30, 30, 30)
+screen.Visible = false
+
+local scorner = Instance.new("UICorner", screen)
+scorner.CornerRadius = UDim.new(0, 15)
+
+local list = Instance.new("UIListLayout", screen)
+list.Padding = UDim.new(0, 10)
+list.FillDirection = Enum.FillDirection.Vertical
+list.VerticalAlignment = Enum.VerticalAlignment.Top
+list.HorizontalAlignment = Enum.HorizontalAlignment.Center
+
+-- HUD movible
+MakeDraggable(screen)
+
+--------------------------------------------
+-- BOTONES DEL HUD
+--------------------------------------------
+local function CreateButton(text)
+    local b = Instance.new("TextButton")
+    b.Parent = screen
+    b.Size = UDim2.new(0, 220, 0, 45)
+    b.Text = text
+    b.BackgroundColor3 = Color3.fromRGB(60, 60, 60)
+    b.TextColor3 = Color3.new(1, 1, 1)
+    b.Font = Enum.Font.GothamBold
+    b.TextSize = 18
+
+    local c = Instance.new("UICorner", b)
+    c.CornerRadius = UDim.new(0, 10)
+
+    return b
+end
+
+local tpBtn = CreateButton("TP a Base")
+local espBtn = CreateButton("Resaltar Jugadores")
+local jumpBtn = CreateButton("Multisalto (3)")
+local aimBtn = CreateButton("Auto Mirar NPCs")
+
+--------------------------------------------
+-- ABRIR / CERRAR HUD
+--------------------------------------------
+icon.MouseButton1Click:Connect(function()
+    screen.Visible = not screen.Visible
+end)
+
+--------------------------------------------
+-- 1) TP LEGAL
+--------------------------------------------
+tpBtn.MouseButton1Click:Connect(function()
+    local base = workspace:FindFirstChild("Base")
+    if base and base:FindFirstChild("Spawn") then
+        char:MoveTo(base.Spawn.Position)
+    end
+end)
+
+--------------------------------------------
+-- 2) RESALTAR JUGADORES
+--------------------------------------------
+local espOn = false
+
+espBtn.MouseButton1Click:Connect(function()
+    espOn = not espOn
+
+    for _, p in ipairs(game.Players:GetPlayers()) do
+        if p ~= player and p.Character then
+            local hrp = p.Character:FindFirstChild("HumanoidRootPart")
+            if hrp then
+                if espOn then
+                    if not hrp:FindFirstChild("XTX_Highlight") then
+                        local h = Instance.new("Highlight", hrp)
+                        h.FillColor = Color3.fromRGB(255, 60, 60)
+                        h.OutlineColor = Color3.fromRGB(255, 180, 180)
+                        h.Name = "XTX_Highlight"
+                    end
+                else
+                    if hrp:FindFirstChild("XTX_Highlight") then
+                        hrp.XTX_Highlight:Destroy()
+                    end
+                end
+            end
+        end
+    end
+end)
+
+--------------------------------------------
+-- 3) MULTISALTO
+--------------------------------------------
+local maxJumps = 3
+local jumps = 0
+
+humanoid:GetPropertyChangedSignal("FloorMaterial"):Connect(function()
+    if humanoid.FloorMaterial ~= Enum.Material.Air then
+        jumps = 0
+    end
+end)
+
+jumpBtn.MouseButton1Click:Connect(function()
+    jumps = 0
+    humanoid.Jumping:Connect(function(active)
+        if active and jumps < maxJumps then
+            jumps += 1
+            humanoid:ChangeState(Enum.HumanoidStateType.Jumping)
+        end
+    end)
+end)
+
+--------------------------------------------
+-- 4) AUTO MIRAR NPCs
+--------------------------------------------
+aimBtn.MouseButton1Click:Connect(function()
+    local npcFolder = workspace:FindFirstChild("NPCs")
+    if not npcFolder then return end
+
+    local nearest
+    local dist = math.huge
+
+    for _, npc in ipairs(npcFolder:GetChildren()) do
+        local hrp = npc:FindFirstChild("HumanoidRootPart")
+        if hrp then
+            local d = (hrp.Position - char.HumanoidRootPart.Position).Magnitude
+            if d < dist then
+                dist = d
+                nearest = hrp
+            end
+        end
+    end
+
+    if nearest then
+        char.HumanoidRootPart.CFrame =
+            CFrame.lookAt(char.HumanoidRootPart.Position, nearest.Position)
+    end
+end)
